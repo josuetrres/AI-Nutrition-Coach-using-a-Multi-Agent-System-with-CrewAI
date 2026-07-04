@@ -13,13 +13,9 @@ client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY"),
 )
 
-@tool("extract_ingredients_from_image")
-def extract_ingredients(image_input: str):
+def _get_base64_encoded_image(image_input: str) -> str:
     """
-    Extract ingredients from a food item image.
-
-    :param image_input: The image file path (local) or URL (remote).
-    :return: A list of ingredients extracted from the image.
+    Helper function to fetch an image from a URL or read it locally and return its base64 encoding.
     """
     if image_input.startswith("http"):
         headers = {
@@ -37,10 +33,20 @@ def extract_ingredients(image_input: str):
             raise FileNotFoundError(f"Image not found: {image_input}")
         with open(image_input, "rb") as f:
             image_bytes = f.read()
-    
-    encoded_image = base64.b64encode(image_bytes).decode("utf-8")
+            
+    return base64.b64encode(image_bytes).decode("utf-8")
+
+@tool("extract_ingredients_from_image")
+def extract_ingredients(image_input: str):
+    """
+    Extract ingredients from a food item image.
+
+    :param image_input: The image file path (local) or URL (remote).
+    :return: A list of ingredients extracted from the image.
+    """
+    encoded_image = _get_base64_encoded_image(image_input)
     chat_response = client.chat.completions.create(
-        model="Qwen/Qwen3.5-9B:together",
+        model=os.getenv("MODEL_NAME", "Qwen/Qwen3.5-9B:together"),
         messages=[
             { 
                 "role": "user",
@@ -100,7 +106,7 @@ def filter_based_on_restrictions(ingredients: List[str], dietary_restrictions: O
     """
 
     response = client.chat.completions.create(
-        model="MiniMaxAI/MiniMax-M2.5:novita",
+        model=os.getenv("FAST_MODEL_NAME", "MiniMaxAI/MiniMax-M2.5:novita"),
         messages=[{"role": "user", "content": prompt}],
         max_tokens=200,
         temperature=0.2,
@@ -146,7 +152,7 @@ def generate_recipe_suggestions(ingredients: List[str], dietary_restrictions: Op
     """
 
     response = client.chat.completions.create(
-        model="MiniMaxAI/MiniMax-M2.5:novita",
+        model=os.getenv("FAST_MODEL_NAME", "MiniMaxAI/MiniMax-M2.5:novita"),
         messages=[{"role": "user", "content": prompt}],
         max_tokens=4000,
         temperature=0.2,
@@ -165,24 +171,7 @@ def analyze_image(image_input: str):
     :param image_input: The image file path (local) or URL (remote).
     :return: A string with nutrient breakdown (protein, carbs, fat, etc.) and estimated calorie information.
     """
-    if image_input.startswith("http"):
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-            "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Referer": "https://www.google.com/", 
-            "Connection": "keep-alive"
-        }
-        response = requests.get(image_input, headers=headers)
-        response.raise_for_status()
-        image_bytes = response.content
-    else:
-        if not os.path.isfile(image_input):
-            raise FileNotFoundError(f"No file found at path: {image_input}")
-        with open(image_input, "rb") as file:
-            image_bytes = file.read()
-
-    encoded_image = base64.b64encode(image_bytes).decode("utf-8")
+    encoded_image = _get_base64_encoded_image(image_input)
 
     assistant_prompt = """
     You are an expert nutritionist. Your task is to analyze the food items displayed in the image and provide a detailed nutritional assessment using the following format:
@@ -195,7 +184,7 @@ def analyze_image(image_input: str):
     """
     
     chat_response = client.chat.completions.create(
-        model="Qwen/Qwen3.5-9B:together",
+        model=os.getenv("MODEL_NAME", "Qwen/Qwen3.5-9B:together"),
         messages=[
             { 
                 "role": "user",

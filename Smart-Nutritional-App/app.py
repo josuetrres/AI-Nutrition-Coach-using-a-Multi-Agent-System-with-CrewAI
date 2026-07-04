@@ -1,8 +1,14 @@
 import gradio as gr
 import base64
 import time
+import uuid
+import os
+from dotenv import load_dotenv
 from src.crew import NourishBotRecipeCrew, NourishBotAnalysisCrew
 from PIL import Image
+
+# Load environment variables
+load_dotenv(os.path.join("src", ".env"))
 
 def format_recipe_output(final_output):
     """
@@ -105,7 +111,7 @@ def format_analysis_output(final_output):
     return output
 
 
-def analyze_food(image, dietary_restrictions, workflow_type, progress=gr.Progress(track_tqdm=True)):
+def analyze_food(image: Image.Image, dietary_restrictions: str, workflow_type: str, progress=gr.Progress(track_tqdm=True)) -> str:
     """
     Wrapper function for the Gradio interface.
     
@@ -116,8 +122,9 @@ def analyze_food(image, dietary_restrictions, workflow_type, progress=gr.Progres
     """
     
     rgb_image = image.convert("RGB")
-    rgb_image.save("uploaded_image.jpg", "JPEG")
-    image_path = "uploaded_image.jpg"
+    image_filename = f"uploaded_image_{uuid.uuid4().hex}.jpg"
+    image_path = os.path.join(os.getcwd(), image_filename)
+    rgb_image.save(image_path, "JPEG")
 
     inputs = {
         'uploaded_image': image_path,
@@ -140,16 +147,24 @@ def analyze_food(image, dietary_restrictions, workflow_type, progress=gr.Progres
 
     # Run the crew workflow and get the result
     crew_obj = crew_instance.crew()
-    final_output = crew_obj.kickoff(inputs=inputs)
+    
+    try:
+        final_output = crew_obj.kickoff(inputs=inputs)
+        final_output = final_output.to_dict()
 
-    final_output = final_output.to_dict()
-
-    if workflow_type == "recipe":
-        recipe_markdown = format_recipe_output(final_output)
-        return recipe_markdown
-    elif workflow_type == "analysis":
-        nutrient_markdown = format_analysis_output(final_output)
-        return nutrient_markdown
+        if workflow_type == "recipe":
+            return format_recipe_output(final_output)
+        elif workflow_type == "analysis":
+            return format_analysis_output(final_output)
+    except Exception as e:
+        return f"## ❌ Error\nAn error occurred during the analysis: {str(e)}"
+    finally:
+        # Clean up the temporary image file
+        if os.path.exists(image_path):
+            try:
+                os.remove(image_path)
+            except OSError:
+                pass
     
 # Define custom CSS for styling
 css = """
@@ -243,4 +258,6 @@ with gr.Blocks(theme=gr.themes.Citrus(), css=css, js=js) as demo:
 
 # Launch the Gradio interface
 if __name__ == "__main__":
-    demo.launch(server_name="127.0.0.1", server_port=5000)
+    server_name = os.getenv("GRADIO_SERVER_NAME", "127.0.0.1")
+    server_port = int(os.getenv("GRADIO_SERVER_PORT", 5000))
+    demo.launch(server_name=server_name, server_port=server_port)

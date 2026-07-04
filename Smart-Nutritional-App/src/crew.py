@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 llm = LLM(
-    model="openai/Qwen/Qwen3.5-9B:together",
+    model=f"openai/{os.getenv('MODEL_NAME', 'Qwen/Qwen3.5-9B:together')}",
     api_key= os.getenv("OPENAI_API_KEY"),
     base_url= os.getenv("OPENAI_API_BASE"),
 )
